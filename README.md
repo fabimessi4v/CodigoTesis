@@ -67,6 +67,16 @@ CodigoTesis/
 │   │   ├── stats_validator.py          # Auditor de completitud y métricas del corpus
 │   │   └── nlp_preview.py              # Filtro de beneficios legales previo a SBERT
 │   │
+│   ├── ml_pipeline/                    # Modelado no supervisado y análisis semántico
+│   │   ├── __init__.py
+│   │   ├── config.py                   # Hiperparámetros y rutas (delegadas en config/settings.py)
+│   │   ├── data_loader.py              # Acceso al corpus desde SQLite
+│   │   ├── embeddings.py               # Embeddings SBERT multilingües (GPU/CPU)
+│   │   ├── clustering.py               # K-Means, Jerárquico, HDBSCAN + métricas + UMAP
+│   │   ├── similarity.py               # Coseno, cobertura y brecha semántica
+│   │   ├── visualization.py            # Generación de figuras PNG
+│   │   └── main.py                     # Orquestación del pipeline de modelado
+│   │
 │   └── visualization/                  # Diagramas de arquitectura y visualización web
 │       ├── __init__.py
 │       ├── pipeline_diagrama.mmd       # Definición Mermaid de la arquitectura
@@ -76,11 +86,16 @@ CodigoTesis/
 ├── scripts/                            # Puntos de entrada ejecutables directos (CLI)
 │   ├── run_etl.py                      # Reconstruye la BD desde los insumos raw
 │   ├── run_queries.py                  # Ejecuta consultas de auditoría y reportes SQL
+│   ├── run_ml_pipeline.py              # Ejecuta embeddings + clustering (y figuras con --visualize)
 │   └── update_diagram.sh               # Actualiza el diagrama de arquitectura
 │
 ├── docs/                               # Documentación técnica exhaustiva
 │   ├── ARCHITECTURE.md                 # Diseño detallado, justificación y flujo de datos
+│   ├── ML_PIPELINE.md                  # Modelado, embeddings, clustering y métricas
 │   └── DATA_DICTIONARY.md              # Diccionario de tablas, columnas y taxonomía ACM
+│
+├── output/                             # Artefactos generados por el pipeline ML (ignorados por git)
+│   └── ml_pipeline/                    # Embeddings .npy, CSV/JSON y figuras PNG
 │
 └── tests/                              # Pruebas automatizadas de consistencia
     ├── __init__.py
@@ -97,6 +112,7 @@ CodigoTesis/
 | **`src/etl/`** | Parsea archivos LaTeX de mallas y perfiles, normaliza caracteres y los carga en SQLite. | Desacopla la lógica de parsing de la persistencia para permitir pruebas unitarias independientes. |
 | **`src/database/`** | Define el esquema relacional (`schema.sql`) y administra conexiones con integridad de claves foráneas. | Garantiza que no existan asignaturas o perfiles huérfanos mediante `PRAGMA foreign_keys = ON`. |
 | **`src/labor_market/`** | Captura, limpia y valida las 200 vacantes de LinkedIn (100 TI y 100 No-TI). | Incorpora filtros específicos de ruido corporativo chileno para no distorsionar las representaciones vectoriales. |
+| **`src/ml_pipeline/`** | Genera embeddings SBERT, agrupa con K-Means/Ward/HDBSCAN, reduce con UMAP y calcula la alineación semántica (coseno, cobertura, brecha). | Convierte el corpus en métricas cuantitativas y reproducibles; separa el modelado de la capa de datos. |
 | **`src/visualization/`** | Renderiza el pipeline completo en formato interactivo (HTML) y vectorial (SVG/PDF). | Permite iterar visualmente sobre la arquitectura y exportar diagramas vectoriales para la memoria de título. |
 | **`scripts/`** | Provee comandos CLI directos para operar el sistema. | Simplifica la experiencia del usuario y automatiza la ejecución sin requerir memorizar comandos complejos. |
 | **`docs/`** | Documentación de arquitectura y modelo de datos. | Otorga máxima transparencia y trazabilidad a la comisión evaluadora sobre las decisiones tomadas. |
@@ -106,8 +122,9 @@ CodigoTesis/
 ## 4. Guía de Instalación y Ejecución ("¿Cómo usarlo?")
 
 ### 4.1. Requisitos Previos
-* **Python 3.8** o superior instalado en el sistema.
+* **Python 3.8+** para el pipeline de datos/ETL; **Python 3.11+** para el pipeline de modelado (`src/ml_pipeline`).
 * No requiere gestores de bases de datos externos (utiliza el motor SQLite integrado en la biblioteca estándar de Python).
+* GPU NVIDIA opcional para el modelado: se usa CUDA si está disponible y, si no, cae automáticamente a CPU.
 
 ### 4.2. Instalación de Dependencias
 Clona el repositorio e instala las dependencias base:
@@ -138,28 +155,42 @@ python3 scripts/run_etl.py
 ```
 El script creará las tablas, verificará la integridad referencial y reportará los registros consolidados (exactamente 1,000 registros: 23 áreas ACM, 15 universidades, 16 programas, 746 asignaturas y 200 ofertas laborales).
 
-#### 2. Consultas Analíticas y Verificación Curricular
+#### 2. Pipeline de Modelado y Análisis Semántico (SBERT + Clustering)
+Requiere haber generado antes la base de datos (paso 1) y las dependencias de modelado. Ejecuta embeddings, clustering tripartito (K-Means, Ward, HDBSCAN), evaluación híbrida y métricas de alineación:
+
+```bash
+python3 scripts/run_ml_pipeline.py
+```
+Los artefactos se escriben en `output/ml_pipeline/` (embeddings `.npy`, CSV/JSON de resultados).
+
+Para generar además las figuras PNG (UMAP, silueta, dendrograma, heatmaps y cobertura):
+
+```bash
+python3 scripts/run_ml_pipeline.py --visualize
+```
+
+#### 3. Consultas Analíticas y Verificación Curricular
 Para visualizar métricas curriculares, el Top 10 de áreas ACM en Chile y distribución de ofertas:
 
 ```bash
 python3 scripts/run_queries.py
 ```
 
-#### 3. Auditoría de Calidad del Mercado Laboral
+#### 4. Auditoría de Calidad del Mercado Laboral
 Para verificar el balance de la muestra laboral (100 TI / 100 No-TI) y el Top de tecnologías más demandadas:
 
 ```bash
 python3 src/labor_market/stats_validator.py
 ```
 
-#### 4. Previsualizar Limpieza NLP sobre Ofertas
+#### 5. Previsualizar Limpieza NLP sobre Ofertas
 Para observar cómo se elimina el ruido corporativo (beneficios, leyes, colación) antes de Sentence-BERT:
 
 ```bash
 python3 src/labor_market/nlp_preview.py
 ```
 
-#### 5. Visualizar y Editar el Diagrama de Arquitectura
+#### 6. Visualizar y Editar el Diagrama de Arquitectura
 Abre en tu navegador el editor visual interactivo:
 ```bash
 # Abre src/visualization/pipeline_diagrama_interactivo.html en cualquier navegador
@@ -172,4 +203,5 @@ xdg-open src/visualization/pipeline_diagrama_interactivo.html
 
 Para más detalles técnicos y fundamentos metodológicos, consulta:
 * 📘 [Arquitectura del Pipeline y Decisiones de Diseño](docs/ARCHITECTURE.md)
+* 🧠 [Pipeline de Modelado (embeddings, clustering y métricas)](docs/ML_PIPELINE.md)
 * 📊 [Diccionario de Datos y Taxonomía ACM](docs/DATA_DICTIONARY.md)

@@ -45,15 +45,15 @@ flowchart TD
     subgraph F3["Fase 3: Vectorización Semántica en Espacio Latente"]
         direction TB
         C1["Limpieza Léxica y Filtro de Beneficios<br/><code>src.labor_market.nlp_preview</code>"]
-        C2["Modelo Preentrenado Sentence-BERT<br/><b>paraphrase-multilingual-mpnet-base-v2</b>"]
+        C2["Modelo Preentrenado Sentence-BERT<br/><code>src.ml_pipeline.embeddings</code><br/><b>paraphrase-multilingual-mpnet-base-v2</b>"]
         C3["Vectores Densos en R^768<br/><b>v_malla, v_perfil, v_acm, v_laboral</b>"]
     end
 
     subgraph F4["Fase 4: Modelamiento Curricular y Métricas Trilaterales"]
         direction TB
-        D1["Agrupamiento No Supervisado<br/><b>K-Means & Jerárquico Aglomerativo</b>"]
-        D2["Reducción Dimensional UMAP<br/><b>Proyección 2D/3D (Trustworthiness ≥ 0.85)</b>"]
-        D3["Métricas de Alineación Trilateral<br/><b>Similitud Coseno, Cobertura %, Brecha</b>"]
+        D1["Agrupamiento No Supervisado<br/><code>src.ml_pipeline.clustering</code><br/><b>K-Means, Ward & HDBSCAN</b>"]
+        D2["Reducción Dimensional UMAP<br/><code>src.ml_pipeline.clustering</code><br/><b>Proyección 2D</b>"]
+        D3["Métricas de Alineación Trilateral<br/><code>src.ml_pipeline.similarity</code><br/><b>Similitud Coseno, Cobertura, Brecha</b>"]
         D4["Validación vs Ground Truth<br/><b>Adjusted Rand Index (ARI), NMI, Pureza</b>"]
     end
 
@@ -107,6 +107,10 @@ flowchart TD
 * **Por qué:** Las ofertas laborales de LinkedIn contienen párrafos extensos de beneficios legales o corporativos chilenos (cajas de compensación, convenios, aguinaldos, leyes de inclusión).
 * **Beneficio:** Evita que el modelo Sentence-BERT ubique ofertas técnicas en regiones del espacio latente dominadas por términos de Recursos Humanos o Bienestar, preservando la pureza semántica de las competencias tecnológicas.
 
+### 3.6. Capa de Modelado Aislada en `src/ml_pipeline/`
+* **Por qué:** El modelado (embeddings, clustering y métricas) tiene dependencias pesadas (`torch`, `sentence-transformers`) y un ciclo de ejecución distinto al del ETL y la capa de datos.
+* **Beneficio:** Mantiene una separación limpia entre datos y modelado. Las rutas de entrada/salida se delegan en `config/settings.py` (`DB_PATH`, `ML_OUTPUT_DIR`) y los artefactos se escriben en `output/ml_pipeline/`, fuera del control de versiones.
+
 ---
 
 ## 4. Estructura de Módulos del Repositorio
@@ -118,7 +122,8 @@ flowchart TD
 | `src/etl/parsers.py` | Parsers sintácticos para extracción desde LaTeX y JSON. |
 | `src/etl/pipeline.py` | Orquestador ETL con validaciones de integridad referencial. |
 | `src/labor_market/` | Curaduría, validación estadística, ingesta interactiva y bookmarklet de LinkedIn. |
+| `src/ml_pipeline/` | Embeddings SBERT, clustering tripartito (K-Means/Ward/HDBSCAN), UMAP, métricas de alineación y exportación de artefactos. |
 | `src/visualization/` | Visor interactivo web en Mermaid y renderizador vectorial (SVG/PDF). |
-| `scripts/` | Puntos de entrada CLI de ejecución directa (`run_etl.py`, `run_queries.py`, `update_diagram.sh`). |
+| `scripts/` | Puntos de entrada CLI de ejecución directa (`run_etl.py`, `run_queries.py`, `run_ml_pipeline.py`, `update_diagram.sh`). |
 | `tests/` | Suite automatizada de pruebas de consistencia referencial y pruebas unitarias. |
-| `docs/` | Documentación exhaustiva (Arquitectura y Diccionario de Datos). |
+| `docs/` | Documentación exhaustiva (Arquitectura, Pipeline de Modelado y Diccionario de Datos). |
