@@ -122,7 +122,7 @@ flowchart TD
 | `src/etl/parsers.py` | Parsers sintácticos para extracción desde LaTeX y JSON. |
 | `src/etl/pipeline.py` | Orquestador ETL con validaciones de integridad referencial. |
 | `src/labor_market/` | Curaduría, validación estadística, ingesta interactiva y bookmarklet de LinkedIn. |
-| `src/ml_pipeline/` | Embeddings SBERT, clustering tripartito (K-Means/Ward/HDBSCAN), UMAP, métricas de alineación y exportación de artefactos. |
+| `src/ml_pipeline/` | Embeddings SBERT, clustering tripartito (K-Means/Ward/HDBSCAN), UMAP, asignación por asignatura, calibración de umbral, cobertura (automática vs. etiqueta) y exportación de artefactos. |
 | `src/visualization/` | Visor interactivo web en Mermaid y renderizador vectorial (SVG/PDF). |
 | `scripts/` | Puntos de entrada CLI de ejecución directa (`run_etl.py`, `run_queries.py`, `run_ml_pipeline.py`, `update_diagram.sh`). |
 | `tests/` | Suite automatizada de pruebas de consistencia referencial y pruebas unitarias. |

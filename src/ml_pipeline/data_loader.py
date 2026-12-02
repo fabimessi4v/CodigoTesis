@@ -2,7 +2,11 @@
 
 Expone funciones que devuelven ``pandas.DataFrame`` listos para alimentar las
 etapas de embeddings y agrupamiento. El esquema corresponde a
-``base_datos_curricular/schema.sql``.
+``src/database/schema.sql``.
+
+Todas las consultas usan un ``ORDER BY`` explícito para que el orden de las
+filas sea determinista y coincida con el orden de los embeddings generados
+(reproducibilidad de la alineación asignatura ↔ área ↔ aviso).
 """
 
 import sqlite3
@@ -38,6 +42,7 @@ def load_perfiles(db_path):
         """
         SELECT id AS programa_id, nombre_carrera, perfil_egreso_oficial
         FROM programas
+        ORDER BY id
         """,
         conn,
     )
@@ -52,6 +57,7 @@ def load_taxonomia(db_path):
         """
         SELECT codigo, nombre_es, nombre_en, alcance_tematico
         FROM taxonomia_acm
+        ORDER BY codigo
         """,
         conn,
     )
@@ -66,6 +72,7 @@ def load_ofertas(db_path):
         """
         SELECT id, titulo, empresa, sector, rol_categoria, descripcion_completa
         FROM ofertas_laborales
+        ORDER BY id
         """,
         conn,
     )

@@ -6,4 +6,5 @@ __all__ = [
     "embeddings",
     "clustering",
     "similarity",
+    "coverage_metrics",
 ]

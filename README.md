@@ -156,12 +156,12 @@ python3 scripts/run_etl.py
 El script creará las tablas, verificará la integridad referencial y reportará los registros consolidados (exactamente 1,000 registros: 23 áreas ACM, 15 universidades, 16 programas, 746 asignaturas y 200 ofertas laborales).
 
 #### 2. Pipeline de Modelado y Análisis Semántico (SBERT + Clustering)
-Requiere haber generado antes la base de datos (paso 1) y las dependencias de modelado. Ejecuta embeddings, clustering tripartito (K-Means, Ward, HDBSCAN), evaluación híbrida y métricas de alineación:
+Requiere haber generado antes la base de datos (paso 1) y las dependencias de modelado. Ejecuta embeddings, clustering tripartito (K-Means, Ward, HDBSCAN), asignación de cada asignatura a su área ACM, calibración del umbral sobre la etiqueta y cobertura por programa (automática vs. etiqueta) y de ofertas:
 
 ```bash
 python3 scripts/run_ml_pipeline.py
 ```
-Los artefactos se escriben en `output/ml_pipeline/` (embeddings `.npy`, CSV/JSON de resultados).
+Los artefactos se escriben en `output/ml_pipeline/` (embeddings `.npy`, CSV/JSON de resultados). La cobertura se calcula a nivel de asignatura y se compara contra la etiqueta manual, reportando exactitud, F1 macro y análisis de sensibilidad.
 
 Para generar además las figuras PNG (UMAP, silueta, dendrograma, heatmaps y cobertura):
 

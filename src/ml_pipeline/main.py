@@ -16,7 +16,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config, data_loader, embeddings, clustering, similarity
+from . import (
+    clustering,
+    config,
+    coverage_metrics,
+    data_loader,
+    embeddings,
+    similarity,
+)
 
 
 def _to_py(obj):
@@ -128,18 +135,86 @@ def main():
         print(f"   [AVISO] {exc}")
         umap_coords = None
 
-    # 5. Alineación semántica ----------------------------------------------
-    print("\n[5/5] Alineación semántica (coseno / cobertura / brecha)...")
+    # 5. Asignación por asignatura y cobertura (CHG-01) --------------------
+    print("\n[5/5] Asignación por asignatura y cobertura curricular...")
+    area_codes = df_taxo["codigo"].tolist()
+    label_codes = df_asig["codigo_acm"].to_numpy()
+    program_ids = df_asig["programa_id"].to_numpy()
+
     sim_asig_ka = similarity.cosine_matrix(emb_asig, emb_ka)
     sim_asig_ofer = similarity.cosine_matrix(emb_asig, emb_ofer)
 
-    cov_ka = similarity.malla_coverage_report(
-        df_asig, emb_asig, emb_ka, df_taxo["codigo"].tolist()
-    )
-    cov_ofer = similarity.malla_coverage_report(
-        df_asig, emb_asig, emb_ofer, df_ofer["id"].tolist()
+    # 5.1 Asignación de cada asignatura a su área ACM más similar (top-1).
+    pred_idx = coverage_metrics.assign_top1(sim_asig_ka)
+    pred_codes = np.asarray(area_codes)[pred_idx]
+
+    # 5.2 Evaluación de la asignación contra la etiqueta manual.
+    assignment = coverage_metrics.evaluate_assignment(label_codes, pred_codes)
+    print(
+        f"   Asignación top-1: accuracy={assignment['accuracy']:.4f} "
+        f"macro-F1={assignment['macro_f1']:.4f}"
     )
 
+    # 5.3 Calibración del umbral sobre los mismos datos etiquetados.
+    thresholds = np.arange(
+        config.THRESHOLD_MIN,
+        config.THRESHOLD_MAX + config.THRESHOLD_STEP / 2,
+        config.THRESHOLD_STEP,
+    )
+    calibration = coverage_metrics.calibrate_threshold(
+        sim_asig_ka,
+        label_codes,
+        area_codes,
+        thresholds=thresholds,
+        metric=config.COVERAGE_METRIC,
+    )
+    print(
+        f"   Umbral calibrado: {calibration['threshold']:.2f} "
+        f"(macro-F1={calibration['macro_f1']:.4f})"
+    )
+
+    # 5.4 Cobertura por programa: automática vs. etiqueta, a nivel de asignatura.
+    cov_acm = coverage_metrics.program_coverage(
+        program_ids,
+        label_codes,
+        pred_codes,
+        area_codes,
+        min_courses=config.AREA_MIN_ASIG,
+    )
+    cov_summary = coverage_metrics.summarize_program_coverage(cov_acm)
+    print(
+        f"   Cobertura ACM (áreas): auto={cov_summary['area_coverage_rate_auto']:.4f} "
+        f"etiqueta={cov_summary['area_coverage_rate_label']:.4f} "
+        f"Jaccard={cov_summary['jaccard_areas']:.4f}"
+    )
+
+    # 5.4b Sensibilidad de la cobertura al mínimo de asignaturas por área.
+    sensitivity = []
+    for min_asig in config.AREA_MIN_ASIG_GRID:
+        rows_m = coverage_metrics.program_coverage(
+            program_ids,
+            label_codes,
+            pred_codes,
+            area_codes,
+            min_courses=min_asig,
+        )
+        sensitivity.append(
+            {
+                "min_asignaturas": int(min_asig),
+                "resumen": coverage_metrics.summarize_program_coverage(rows_m),
+            }
+        )
+
+    # 5.5 Cobertura de ofertas: cada asignatura vs. cada aviso (no el promedio).
+    cov_ofer = coverage_metrics.offer_coverage(
+        program_ids,
+        sim_asig_ofer,
+        df_ofer["id"].tolist(),
+        threshold=calibration["threshold"],
+        min_courses=config.OFFER_MIN_ASIG,
+    )
+
+    # Alineación malla-perfil (métrica complementaria; perfil es un único texto).
     perfil_align = []
     for i, row in df_perf.iterrows():
         idx = df_asig.index[df_asig["programa_id"] == row["programa_id"]].to_numpy()
@@ -151,7 +226,13 @@ def main():
             {"programa_id": row["programa_id"], "coseno_malla_perfil": float(cos)}
         )
 
-    results["cobertura_acm_por_programa"] = cov_ka
+    results["evaluacion_asignacion"] = assignment
+    results["calibracion_umbral"] = calibration
+    results["umbral_cobertura"] = calibration["threshold"]
+    results["taxonomia_codigos"] = area_codes
+    results["resumen_cobertura_acm"] = cov_summary
+    results["sensibilidad_min_asig"] = sensitivity
+    results["cobertura_acm_por_programa"] = cov_acm
     results["cobertura_linkedin_por_programa"] = cov_ofer
     results["alineacion_malla_perfil"] = perfil_align
 
@@ -161,6 +242,8 @@ def main():
     # 6. Exportación --------------------------------------------------------
     print("\n[Exportación] Consolidando resultados...")
     df_out = df_asig[["id", "programa_id", "nombre", "codigo_acm", "area_acm"]].copy()
+    df_out["area_acm_auto"] = pred_codes
+    df_out["asignacion_correcta"] = pred_codes == label_codes
     df_out["kmeans"] = kmeans_labels
     df_out["jerarquico"] = hier_labels
     df_out["hdbscan"] = hdbscan_labels
@@ -171,6 +254,12 @@ def main():
 
     ksearch_df = pd.DataFrame(k_search)
     ksearch_df.to_csv(output_dir / "kmeans_busqueda_k.csv", index=False)
+
+    # Orden de las columnas de los embeddings de referencia (reproducibilidad).
+    with open(output_dir / "taxonomia_codigos.json", "w", encoding="utf-8") as f:
+        json.dump(area_codes, f, ensure_ascii=False, indent=2)
+    with open(output_dir / "ofertas_ids.json", "w", encoding="utf-8") as f:
+        json.dump(df_ofer["id"].tolist(), f, ensure_ascii=False, indent=2)
 
     with open(output_dir / "resumen_evaluacion.json", "w", encoding="utf-8") as f:
         json.dump(_to_py(results), f, ensure_ascii=False, indent=2)

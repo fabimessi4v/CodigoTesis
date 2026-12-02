@@ -50,7 +50,24 @@ UMAP_RANDOM_STATE = 42
 # ---------------------------------------------------------------------------
 # Alineación semántica (similitud / cobertura / brecha)
 # ---------------------------------------------------------------------------
-COSINE_THRESHOLD = 0.60
+COSINE_THRESHOLD = 0.60  # legado: umbral fijo de referencia, no usado en CHG-01
+
+# ---------------------------------------------------------------------------
+# Asignación por asignatura y cobertura (CHG-01)
+# ---------------------------------------------------------------------------
+# Mínimo de asignaturas por área para considerar que un programa cubre el área.
+# Se usa 2 (una sola asignatura aislada no se interpreta como "cobertura").
+AREA_MIN_ASIG = 2
+# Sensibilidad: mínimos evaluados para reportar robustez de la cobertura.
+AREA_MIN_ASIG_GRID = (1, 2, 3)
+# Mínimo de asignaturas para considerar cubierto un aviso laboral.
+OFFER_MIN_ASIG = 1
+# Malla de umbrales para calibrar la asignación múltiple sobre la etiqueta.
+THRESHOLD_MIN = 0.30
+THRESHOLD_MAX = 0.95
+THRESHOLD_STEP = 0.01
+# Métrica objetivo para elegir el umbral ("macro_f1" o "micro_f1").
+COVERAGE_METRIC = "macro_f1"
 
 # ---------------------------------------------------------------------------
 # Análisis de estabilidad por bootstrap

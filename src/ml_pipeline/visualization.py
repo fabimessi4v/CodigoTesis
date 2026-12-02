@@ -166,16 +166,26 @@ def _cosine(A, B):
     return A @ B.T
 
 
-def plot_heatmap(matrix, x_labels, y_labels, title, figsize, annot=True):
+def plot_heatmap(
+    matrix,
+    x_labels,
+    y_labels,
+    title,
+    figsize,
+    annot=True,
+    vmin=0,
+    vmax=1,
+    fmt=".2f",
+):
     df = pd.DataFrame(matrix, index=y_labels, columns=x_labels)
     fig, ax = plt.subplots(figsize=figsize)
     sns.heatmap(
         df,
         cmap="YlOrRd",
-        vmin=0,
-        vmax=1,
+        vmin=vmin,
+        vmax=vmax,
         annot=annot,
-        fmt=".2f",
+        fmt=fmt,
         linewidths=0.3,
         linecolor="white",
         ax=ax,
@@ -195,21 +205,24 @@ def plot_heatmap(matrix, x_labels, y_labels, title, figsize, annot=True):
 # ---------------------------------------------------------------------------
 def plot_coverage(resumen):
     cov_acm = resumen["cobertura_acm_por_programa"]
-    cov_lin = resumen["cobertura_linkedin_por_programa"]
+    cov_lin = {r["programa_id"]: r for r in resumen["cobertura_linkedin_por_programa"]}
     progs = [r["programa_id"] for r in cov_acm]
-    v_acm = [r["coverage"] for r in cov_acm]
-    v_lin = {r["programa_id"]: r["coverage"] for r in cov_lin}
-    v_lin = [v_lin.get(p, 0) for p in progs]
+    v_auto = [r["area_coverage_rate_auto"] for r in cov_acm]
+    v_label = [r["area_coverage_rate_label"] for r in cov_acm]
+    v_ofer = [cov_lin.get(p, {}).get("offer_coverage_rate", 0.0) for p in progs]
+    umbral = resumen.get("umbral_cobertura")
 
     x = np.arange(len(progs))
-    w = 0.38
-    fig, ax = plt.subplots(figsize=(12, 5))
-    ax.bar(x - w / 2, v_acm, w, label="Cobertura ACM", color="#1f77b4")
-    ax.bar(x + w / 2, v_lin, w, label="Cobertura LinkedIn", color="#ff7f0e")
+    w = 0.27
+    fig, ax = plt.subplots(figsize=(13, 5))
+    ax.bar(x - w, v_auto, w, label="ACM (asignación automática)", color="#1f77b4")
+    ax.bar(x, v_label, w, label="ACM (etiqueta manual)", color="#2ca02c")
+    ax.bar(x + w, v_ofer, w, label="Ofertas LinkedIn", color="#ff7f0e")
     ax.set_xticks(x)
     ax.set_xticklabels(progs, rotation=45, ha="right", fontsize=9)
-    ax.set_ylabel("Tasa de cobertura (cos ≥ 0.60)")
-    ax.set_title("Cobertura semántica por programa frente a ACM e LinkedIn")
+    ax.set_ylabel("Tasa de cobertura")
+    subtitulo = f" (umbral calibrado = {umbral:.2f})" if umbral is not None else ""
+    ax.set_title(f"Cobertura por programa a nivel de asignatura{subtitulo}")
     ax.legend()
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
@@ -222,10 +235,8 @@ def main():
 
     df = pd.read_csv(OUT / "clustering_resultados.csv")
     emb_asig = np.load(OUT / "embeddings_asignaturas.npy")
-    emb_ka = np.load(OUT / "embeddings_taxonomia_acm.npy")
     emb_ofer = np.load(OUT / "embeddings_ofertas.npy")
 
-    taxo = data_loader.load_taxonomia(config.DB_PATH)
     ofer = data_loader.load_ofertas(config.DB_PATH)
     asig = data_loader.load_asignaturas(config.DB_PATH)
 
@@ -252,20 +263,29 @@ def main():
     # 4. Silueta
     _save(plot_silhouette(emb_asig, df["kmeans"].to_numpy()), "silueta_kmeans.png")
 
-    # 5. Heatmap malla × ACM (16 programas x 23 KAs)
+    # 5. Heatmap malla × ACM: conteo de asignaturas por área (CHG-01)
     progs = sorted(asig["programa_id"].unique())
     malla_emb = np.vstack(
         [emb_asig[asig["programa_id"] == p].mean(axis=0) for p in progs]
     )
-    ka_labels = taxo["codigo"].tolist()
-    sim_malla_ka = _cosine(malla_emb, emb_ka)
+    area_codes = resumen["taxonomia_codigos"]
+    cov_acm = {r["programa_id"]: r for r in resumen["cobertura_acm_por_programa"]}
+    counts = np.array(
+        [
+            [cov_acm[p]["asignaturas_por_area_auto"].get(a, 0) for a in area_codes]
+            for p in progs
+        ]
+    )
     _save(
         plot_heatmap(
-            sim_malla_ka,
-            ka_labels,
+            counts,
+            area_codes,
             progs,
-            "Similitud coseno: malla curricular × Knowledge Areas ACM",
+            "Asignaturas por área ACM (asignación automática por asignatura)",
             figsize=(12, 8),
+            vmin=0,
+            vmax=max(int(counts.max()), 1),
+            fmt="d",
         ),
         "heatmap_malla_acm.png",
     )
