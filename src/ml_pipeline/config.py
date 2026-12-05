@@ -74,3 +74,7 @@ COVERAGE_METRIC = "macro_f1"
 # ---------------------------------------------------------------------------
 BOOTSTRAP_ITERS = 100
 BOOTSTRAP_SAMPLE_FRAC = 0.85
+
+# Categorías auxiliares propias que no pertenecen a las 17 áreas oficiales ACM CS2023
+# y deben excluirse del denominador de cobertura ACM (Obs. 4b).
+AUXILIARY_TAXONOMY_CODES = frozenset({"BS", "CE", "CP", "CS", "EL", "FL"})

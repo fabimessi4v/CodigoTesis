@@ -173,12 +173,16 @@ def main():
         f"(macro-F1={calibration['macro_f1']:.4f})"
     )
 
-    # 5.4 Cobertura por programa: automática vs. etiqueta, a nivel de asignatura.
+    # 5.4 Cobertura por programa: automática vs. etiqueta, a nivel de asignatura
+    # (solo sobre las 17 áreas oficiales ACM CS2023, excluyendo categorías auxiliares).
+    acm_official_codes = [
+        c for c in area_codes if c not in config.AUXILIARY_TAXONOMY_CODES
+    ]
     cov_acm = coverage_metrics.program_coverage(
         program_ids,
         label_codes,
         pred_codes,
-        area_codes,
+        acm_official_codes,
         min_courses=config.AREA_MIN_ASIG,
     )
     cov_summary = coverage_metrics.summarize_program_coverage(cov_acm)
