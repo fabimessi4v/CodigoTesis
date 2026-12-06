@@ -50,23 +50,21 @@ def _scatter_colors(labels):
 # 1. Proyección UMAP
 # ---------------------------------------------------------------------------
 def plot_umap(df):
-    fig, axes = plt.subplots(2, 2, figsize=(15, 13))
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6.5))
     specs = [
-        ("codigo_acm", "Ground Truth ACM", axes[0, 0]),
-        ("kmeans", "K-Means", axes[0, 1]),
-        ("jerarquico", "Jerárquico (Ward)", axes[1, 0]),
-        ("hdbscan", "HDBSCAN", axes[1, 1]),
+        ("codigo_acm", "Ground Truth ACM", axes[0]),
+        ("area_acm_auto", "Asignación Automática (Top-1)", axes[1]),
     ]
     for col, title, ax in specs:
         if col not in df.columns:
             continue
         colors, uniq = _scatter_colors(df[col].to_numpy())
-        ax.scatter(df["umap_x"], df["umap_y"], c=colors, s=14, alpha=0.85)
-        ax.set_title(f"{title} ({len(uniq)} clústeres)")
+        ax.scatter(df["umap_x"], df["umap_y"], c=colors, s=16, alpha=0.85)
+        ax.set_title(f"{title} ({len(uniq)} categorías)")
         ax.set_xlabel("UMAP 1")
         ax.set_ylabel("UMAP 2")
     fig.suptitle("Proyección UMAP de las 746 asignaturas", fontsize=15)
-    fig.tight_layout(rect=[0, 0, 1, 0.97])
+    fig.tight_layout(rect=[0, 0, 1, 0.95])
     return fig
 
 
@@ -242,8 +240,6 @@ def main():
 
     with open(OUT / "resumen_evaluacion.json", encoding="utf-8") as f:
         resumen = json.load(f)
-    with open(OUT / "kmeans_busqueda_k.csv", encoding="utf-8") as f:
-        ksearch = pd.read_csv(f).to_dict(orient="records")
 
     def _save(fig, name):
         path = FIG_DIR / name
@@ -253,15 +249,6 @@ def main():
 
     # 1. UMAP
     _save(plot_umap(df), "umap_clusters.png")
-
-    # 2. Selección de k
-    _save(plot_kmeans_search(ksearch), "kmeans_seleccion_k.png")
-
-    # 3. Dendrograma
-    _save(plot_dendrogram(emb_asig), "dendrograma_jerarquico.png")
-
-    # 4. Silueta
-    _save(plot_silhouette(emb_asig, df["kmeans"].to_numpy()), "silueta_kmeans.png")
 
     # 5. Heatmap malla × ACM: conteo de asignaturas por área (CHG-01)
     progs = sorted(asig["programa_id"].unique())

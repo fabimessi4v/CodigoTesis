@@ -82,52 +82,9 @@ def main():
     _save_embeddings(output_dir, "taxonomia_acm", emb_ka)
     _save_embeddings(output_dir, "ofertas", emb_ofer)
 
-    # 3. Clustering tripartito --------------------------------------------
-    print("\n[3/5] Agrupamiento tripartito sobre asignaturas...")
-    gt = df_asig["codigo_acm"].to_numpy()
-    n_gt = len(set(gt))
-
-    k_search, k_best = clustering.search_kmeans_k(emb_asig)
-    best_k = k_best["k"]
-    print(f"   K-Means: mejor k={best_k} (Silhouette={k_best['silhouette']:.4f})")
-    kmeans_labels, _ = clustering.run_kmeans(emb_asig, best_k)
-
-    hier_labels, _ = clustering.run_hierarchical(emb_asig, n_clusters=n_gt)
-
-    hdbscan_labels = None
-    try:
-        hdbscan_labels, hdb_model = clustering.run_hdbscan(emb_asig)
-        noise = int((hdbscan_labels == -1).sum())
-        print(
-            f"   HDBSCAN: {clustering._n_clusters(hdbscan_labels)} clústeres, "
-            f"{noise} outliers"
-        )
-    except ImportError as exc:
-        print(f"   [AVISO] {exc}")
-
-    # 4. Evaluación híbrida ------------------------------------------------
-    print("\n[4/5] Evaluación intrínseca y externa...")
-    results = {"kmeans_best_k": best_k, "ground_truth_clases": n_gt}
-
-    def _evaluate(name, labels):
-        if labels is None:
-            return
-        row = {"intrinseca": clustering.evaluate_intrinsic(emb_asig, labels)}
-        row["externa"] = clustering.evaluate_external(gt, labels)
-        row["n_clusters"] = clustering._n_clusters(labels)
-        results[name] = row
-        print(f"   {name}: {_to_py(row)}")
-
-    _evaluate("kmeans", kmeans_labels)
-    _evaluate("jerarquico", hier_labels)
-    _evaluate("hdbscan", hdbscan_labels)
-
-    kmeans_fn = lambda X: clustering.run_kmeans(X, best_k)[0]
-    stab = clustering.bootstrap_stability(emb_asig, kmeans_fn)
-    results["bootstrap_estabilidad_kmeans"] = stab
-    print(f"   Estabilidad K-Means (ARI bootstrap): {stab}")
-
-    # UMAP
+    # 3. UMAP exploratorio (Camino A: sin clustering no supervisado) --------
+    print("\n[3/5] Reducción UMAP exploratoria...")
+    results = {"ground_truth_clases": int(df_asig["codigo_acm"].nunique())}
     try:
         umap_coords = clustering.reduce_umap(emb_asig)
         print(f"   UMAP: {umap_coords.shape}")
@@ -199,7 +156,7 @@ def main():
             program_ids,
             label_codes,
             pred_codes,
-            area_codes,
+            acm_official_codes,
             min_courses=min_asig,
         )
         sensitivity.append(
@@ -248,16 +205,10 @@ def main():
     df_out = df_asig[["id", "programa_id", "nombre", "codigo_acm", "area_acm"]].copy()
     df_out["area_acm_auto"] = pred_codes
     df_out["asignacion_correcta"] = pred_codes == label_codes
-    df_out["kmeans"] = kmeans_labels
-    df_out["jerarquico"] = hier_labels
-    df_out["hdbscan"] = hdbscan_labels
     if umap_coords is not None:
         df_out["umap_x"] = umap_coords[:, 0]
         df_out["umap_y"] = umap_coords[:, 1]
     df_out.to_csv(output_dir / "clustering_resultados.csv", index=False)
-
-    ksearch_df = pd.DataFrame(k_search)
-    ksearch_df.to_csv(output_dir / "kmeans_busqueda_k.csv", index=False)
 
     # Orden de las columnas de los embeddings de referencia (reproducibilidad).
     with open(output_dir / "taxonomia_codigos.json", "w", encoding="utf-8") as f:
